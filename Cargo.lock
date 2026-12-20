@@ -306,6 +306,7 @@ name = "mv-draw"
 version = "0.1.0"
 dependencies = [
  "mv-math",
+ "mv-text",
  "mv-theme",
  "proptest",
 ]

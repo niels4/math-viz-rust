@@ -207,6 +207,88 @@ fn dashed_polyline_supports_even_odd_and_offset() {
 }
 
 #[test]
+fn translucent_round_capped_dashed_curve_does_not_overlap_or_double_alpha() {
+    // Mirrors PlotCurve::dashed: 1px-sampled polyline, width=2.0, Round cap, [6,6] offset 3, alpha=0.75.
+    let pts: Vec<[f32; 2]> = (0_u16..=60)
+        .map(|i| {
+            let x = f32::from(i);
+            let y = 30.0 + 10.0 * (x / 18.0).sin();
+            [x, y]
+        })
+        .collect();
+    let color = Color::new(0.2, 0.8, 0.9, 0.75);
+    let style = StrokeStyle::solid(color, 2.0)
+        .with_cap(LineCap::Round)
+        .with_join(LineJoin::Round)
+        .with_dash(DashPattern::new(&[6.0, 6.0], 3.0));
+
+    let mut tess = FringeTessellator::new();
+    tess.stroke_polyline(&pts, false, &style);
+    let mesh = tess.take_mesh();
+
+    assert!(mesh.is_valid());
+    assert!(!mesh.is_empty());
+
+    let max_alpha = mesh
+        .vertices
+        .iter()
+        .map(|v| v.color.a)
+        .fold(0.0_f32, f32::max);
+    assert!(
+        max_alpha <= color.a + 1e-6,
+        "alpha exceeded {}: {max_alpha}",
+        color.a
+    );
+
+    // Compare against a Butt-capped run of the same curve: accumulating chains should only add
+    // two round-cap fans per dash, nowhere near the ~6x pill explosion of per-segment emission.
+    let mut tess_butt = FringeTessellator::new();
+    let butt_style = style.with_cap(LineCap::Butt);
+    tess_butt.stroke_polyline(&pts, false, &butt_style);
+    let butt_mesh = tess_butt.take_mesh();
+    assert!(
+        mesh.vertices.len() < butt_mesh.vertices.len() * 3,
+        "round dashed vertex count {} blew up relative to butt {}",
+        mesh.vertices.len(),
+        butt_mesh.vertices.len()
+    );
+
+    // Verify no core triangle centroid lies strictly inside another core triangle.
+    let core_tris: Vec<[[f32; 2]; 3]> = mesh
+        .indices
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .filter_map(|&[ia, ib, ic]| {
+            let va = mesh.vertices.get(usize::try_from(ia).ok()?)?;
+            let vb = mesh.vertices.get(usize::try_from(ib).ok()?)?;
+            let vc = mesh.vertices.get(usize::try_from(ic).ok()?)?;
+            if va.color.a > 0.0 && vb.color.a > 0.0 && vc.color.a > 0.0 {
+                Some([[va.x, va.y], [vb.x, vb.y], [vc.x, vc.y]])
+            } else {
+                None
+            }
+        })
+        .collect();
+    assert!(!core_tris.is_empty(), "expected core triangles");
+    for (i, ta) in core_tris.iter().enumerate() {
+        let centroid = [
+            (ta[0][0] + ta[1][0] + ta[2][0]) / 3.0,
+            (ta[0][1] + ta[1][1] + ta[2][1]) / 3.0,
+        ];
+        for (j, tb) in core_tris.iter().enumerate() {
+            if i == j {
+                continue;
+            }
+            assert!(
+                !point_strictly_in_tri(centroid, tb[0], tb[1], tb[2], 1e-3),
+                "overlapping core triangles in round dashed curve: {i} inside {j} at {centroid:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn round_rect_shadow_feathers_to_zero_and_respects_offset() {
     let mut tess = FringeTessellator::new();
     let rect = Rect::new(100.0, 100.0, 80.0, 34.0);

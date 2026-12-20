@@ -52,8 +52,12 @@ fn zero_tofu_ui_strings_in_work_sans() {
         "MathViz home",
         "Function Viewer",
         "Functions · Transformations",
+        "FUNCTIONS · TRANSFORMATIONS",
         "Settings",
         "GitHub",
+        "GitHub repository",
+        "Reset view to origin",
+        "–",
         // SettingsMenu & Theme names
         "Appearance",
         "System",
@@ -212,6 +216,38 @@ fn approx_char_routes_to_symbol_fallbacks() {
         Some(FaceId::RobotoMonoItalicSymbols)
     );
     assert_ne!(mono_italic.map_or(0, |(_, gid)| gid), 0);
+}
+
+#[test]
+fn approx_char_rasterizes_across_all_three_symbol_fallbacks() {
+    let mut engine = TextEngine::new();
+    let mut atlas = GlyphAtlas::new(256, 256);
+    let cases = [
+        (FontStyle::math(24.0), FaceId::StixTwoMathSymbols),
+        (FontStyle::mono(24.0), FaceId::RobotoMonoSymbols),
+        (
+            FontStyle::mono(24.0).with_italic(true),
+            FaceId::RobotoMonoItalicSymbols,
+        ),
+    ];
+
+    for (style, expected_face) in cases {
+        let Some((face, gid)) = engine.resolve_glyph(APPROX_CHAR, style) else {
+            panic!("failed to resolve U+2248 for {expected_face:?}");
+        };
+        assert_eq!(face, expected_face);
+        assert_ne!(gid, 0);
+
+        let key = GlyphKey::new(face, gid, style.size_px, style.weight);
+        let Some(entry) = atlas.get_or_insert(&mut engine, key) else {
+            panic!("failed to rasterize U+2248 from {expected_face:?}");
+        };
+        assert!(entry.rect.width > 0 && entry.rect.height > 0);
+        assert!(
+            sum_rect_alpha(&atlas, entry.rect) > 0,
+            "expected non-empty ink for U+2248 in {expected_face:?}"
+        );
+    }
 }
 
 #[test]

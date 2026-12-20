@@ -285,14 +285,14 @@ impl FringeTessellator {
                 first_l = Some(e_l);
                 first_r = Some(e_r);
             } else if core && let (Some(pl), Some(pr)) = (prev_l, prev_r) {
-                let _ = self.core_quad(pl, pr, e_l, e_r, color);
+                self.core_quad(pl, pr, e_l, e_r, color);
             }
 
             if core && !is_start && !is_end {
                 if spike {
-                    let _ = self.core_quad(e_l, e_r, x_l, x_r, color);
+                    self.core_quad(e_l, e_r, x_l, x_r, color);
                 } else if let Some((a, b, c)) = bevel_tri {
-                    let _ = self.core_tri(a, b, c, color);
+                    self.core_tri(a, b, c, color);
                 } else if let Some((fan_l, a0, a1)) = fan_range {
                     let slice = if fan_l {
                         edges_l.get(a0..=a1)
@@ -305,9 +305,9 @@ impl FringeTessellator {
                         } else {
                             arc.first().zip(arc.last()).map(|(&s, &e)| [s, e_l, e])
                         };
-                        let _ = self.core_fan([px, py], arc, color);
+                        self.core_fan([px, py], arc, color);
                         if let Some(tri) = inner_tri {
-                            let _ = self.core_fan([px, py], &tri, color);
+                            self.core_fan([px, py], &tri, color);
                         }
                     }
                 }
@@ -321,21 +321,21 @@ impl FringeTessellator {
             if core
                 && let (Some(pl), Some(pr), Some(fl), Some(fr)) = (prev_l, prev_r, first_l, first_r)
             {
-                let _ = self.core_quad(pl, pr, fl, fr, color);
+                self.core_quad(pl, pr, fl, fr, color);
             }
-            let _ = self.emit_loop_buf(&mut edges_l, color);
-            let _ = self.emit_loop_buf(&mut edges_r, color);
+            self.emit_loop_buf(&mut edges_l, color);
+            self.emit_loop_buf(&mut edges_r, color);
         } else {
             if core && cap_round {
                 if cap_start.len() > 1
                     && let Some(&p0) = pts.first()
                 {
-                    let _ = self.core_fan(p0, &cap_start, color);
+                    self.core_fan(p0, &cap_start, color);
                 }
                 if cap_end.len() > 1
                     && let Some(&pn) = pts.last()
                 {
-                    let _ = self.core_fan(pn, &cap_end, color);
+                    self.core_fan(pn, &cap_end, color);
                 }
             }
 
@@ -349,7 +349,7 @@ impl FringeTessellator {
             if !cap_start.is_empty() {
                 edges_loop.extend(cap_start.iter().skip(1).copied());
             }
-            let _ = self.emit_loop_buf(&mut edges_loop, color);
+            self.emit_loop_buf(&mut edges_loop, color);
         }
 
         self.edges_l = edges_l;
@@ -417,7 +417,6 @@ impl FringeTessellator {
         rem -= offset;
 
         let spec = StrokeSpec::from_style(style, half_w, color, alpha, false);
-        let cap_round = matches!(style.cap, LineCap::Round);
         let mut chain = core::mem::take(&mut self.chain);
         chain.clear();
         let mut emitted = 0usize;
@@ -431,9 +430,10 @@ impl FringeTessellator {
             };
             if !p0[0].is_finite() || !p0[1].is_finite() || !p1[0].is_finite() || !p1[1].is_finite()
             {
-                if !cap_round && chain.len() >= 2 {
+                if chain.len() >= 2 {
                     self.stroke_internal(&chain, spec);
                     chain.clear();
+                    emitted += 1;
                 }
                 continue;
             }
@@ -451,27 +451,22 @@ impl FringeTessellator {
                 let a = [p0[0] + f64_to_f32(t0 * dx), p0[1] + f64_to_f32(t0 * dy)];
                 let b = [p0[0] + f64_to_f32(t1 * dx), p0[1] + f64_to_f32(t1 * dy)];
                 if dash_idx.is_multiple_of(2) && step > 1e-4 {
-                    if cap_round {
-                        self.stroke_internal(&[a, b], spec);
-                        emitted += 1;
-                    } else {
-                        if let Some(&last) = chain.last() {
-                            let ex = a[0] - last[0];
-                            let ey = a[1] - last[1];
-                            if ex * ex + ey * ey > 1e-6 {
-                                if chain.len() >= 2 {
-                                    self.stroke_internal(&chain, spec);
-                                    emitted += 1;
-                                }
-                                chain.clear();
+                    if let Some(&last) = chain.last() {
+                        let ex = a[0] - last[0];
+                        let ey = a[1] - last[1];
+                        if ex * ex + ey * ey > 1e-6 {
+                            if chain.len() >= 2 {
+                                self.stroke_internal(&chain, spec);
+                                emitted += 1;
                             }
+                            chain.clear();
                         }
-                        if chain.is_empty() {
-                            chain.push(a);
-                        }
-                        chain.push(b);
                     }
-                } else if !cap_round && chain.len() >= 2 {
+                    if chain.is_empty() {
+                        chain.push(a);
+                    }
+                    chain.push(b);
+                } else if chain.len() >= 2 {
                     self.stroke_internal(&chain, spec);
                     chain.clear();
                     emitted += 1;
@@ -489,7 +484,7 @@ impl FringeTessellator {
                 }
             }
         }
-        if !cap_round && chain.len() >= 2 {
+        if chain.len() >= 2 {
             self.stroke_internal(&chain, spec);
         }
         self.chain = chain;

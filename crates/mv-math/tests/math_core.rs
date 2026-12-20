@@ -110,6 +110,12 @@ fn format_and_parse_edge_cases() {
     assert_eq!(format_number(-0.001), "0.00");
     assert_eq!(format_number(-0.005), format!("{MINUS}0.01"));
     assert_eq!(format_number(1.234), "1.23");
+    // Half-away-from-zero tie breaking matches JS `Math.abs(v).toFixed(2)` and `quantize`.
+    assert_eq!(format_number(0.125), "0.13");
+    assert_eq!(format_number(-0.125), format!("{MINUS}0.13"));
+    assert_eq!(format_number(1.125), "1.13");
+    assert_eq!(format_number(1.005), "1.01");
+    assert_eq!(format_number(12_345_678_901.23), "12345678901.23");
     assert_eq!(format_change(2.5), "+2.50");
     assert_eq!(format_change(0.0), "0.00");
     assert_eq!(format_change(-1.0), format!("{MINUS}1.00"));
@@ -125,6 +131,29 @@ fn format_and_parse_edge_cases() {
     assert_eq!(parse_nonzero_number("2.5"), Some(2.5));
 
     assert_eq!(quantize(-0.001).to_bits(), 0.0_f64.to_bits());
+    assert_eq!(quantize(0.125), 0.13);
+    assert_eq!(quantize(-0.125), -0.13);
+    assert_eq!(
+        number_parts(0.125),
+        NumberParts::Fixed {
+            text: format_number(0.125),
+            exact: false
+        }
+    );
+    assert_eq!(
+        number_parts(-0.125),
+        NumberParts::Fixed {
+            text: format_number(-0.125),
+            exact: false
+        }
+    );
+    assert_eq!(
+        number_parts(1.125),
+        NumberParts::Fixed {
+            text: format_number(1.125),
+            exact: false
+        }
+    );
     assert_eq!(
         number_parts(1.0),
         NumberParts::Fixed {
@@ -274,6 +303,31 @@ fn camera_wheel_flick_pinch_and_reset() {
 }
 
 #[test]
+fn camera_three_finger_pinch_preserves_insertion_order() {
+    let viewport = [800.0, 600.0];
+    let mut cam = CameraPhysics::new([0.0, 0.0], 1.0);
+    // Insert pointers 10 and 20, then a 3rd touch with a LOWER PointerId (5).
+    cam.pointer_down(10, [300.0, 300.0], 0.0);
+    cam.pointer_down(20, [500.0, 300.0], 0.0);
+    cam.pointer_down(5, [700.0, 500.0], 0.0);
+
+    let before = cam.state();
+    // Moving the 3rd finger must be ignored even though its ID is smallest.
+    cam.pointer_move(5, [600.0, 400.0], 16.0, viewport);
+    assert_eq!(cam.state(), before);
+
+    // Moving pointer 20 must pinch against pointer 10 (spread 200 -> 400 => scale 1.0 -> 0.5).
+    cam.pointer_move(20, [700.0, 300.0], 32.0, viewport);
+    assert!((cam.state().scale - 0.5).abs() < 1e-12);
+
+    // Releasing pointer 10 keeps remaining insertion order (20, 5).
+    cam.pointer_up(10, 48.0);
+    let after_up = cam.state();
+    cam.pointer_move(5, [500.0, 400.0], 64.0, viewport);
+    assert_ne!(cam.state(), after_up);
+}
+
+#[test]
 fn animations_scrub_welcome_and_router() {
     assert!((spring_at(0.0)).abs() < 1e-12);
     assert!((spring_at(1000.0) - 1.0).abs() < 0.01);
@@ -323,6 +377,86 @@ fn animations_scrub_welcome_and_router() {
     assert!((q.transform.b - 2.0).abs() < 1e-12);
     assert_eq!(q.center, [1.5, -2.5]);
     assert!((q.scale - 1.25).abs() < 1e-12);
+
+    // Unicode minus (raw and percent-encoded) accepted for a, b, h, k, p.
+    let unicode_raw = parse_hash(&format!(
+        "#function-viewer?a={MINUS}2&b={MINUS}0.5&h={MINUS}1.5&k={MINUS}3&p={MINUS}4"
+    ));
+    let Route::FunctionViewer(ur) = unicode_raw else {
+        panic_free_fail("expected FunctionViewer route for raw unicode minus");
+        return;
+    };
+    assert!((ur.transform.a - (-2.0)).abs() < 1e-12);
+    assert!((ur.transform.b - (-0.5)).abs() < 1e-12);
+    assert!((ur.transform.h - (-1.5)).abs() < 1e-12);
+    assert!((ur.transform.k - (-3.0)).abs() < 1e-12);
+    assert!((ur.p - (-4.0)).abs() < 1e-12);
+
+    let unicode_pct = parse_hash("#function-viewer?a=%E2%88%922&h=%E2%88%921.5");
+    let Route::FunctionViewer(up) = unicode_pct else {
+        panic_free_fail("expected FunctionViewer route for percent-encoded unicode minus");
+        return;
+    };
+    assert!((up.transform.a - (-2.0)).abs() < 1e-12);
+    assert!((up.transform.h - (-1.5)).abs() < 1e-12);
+
+    // Center serializes with fixed 4 decimals and normalizes -0.0000 to 0.0000.
+    let centered = FunctionViewerQuery {
+        center: [1.5, -2.5],
+        ..FunctionViewerQuery::default()
+    };
+    assert_eq!(
+        format_hash(&Route::FunctionViewer(centered)),
+        "#function-viewer?center=1.5000,-2.5000"
+    );
+    let neg_zero_center = FunctionViewerQuery {
+        center: [-0.00001, 2.0],
+        ..FunctionViewerQuery::default()
+    };
+    assert_eq!(
+        format_hash(&Route::FunctionViewer(neg_zero_center)),
+        "#function-viewer?center=0.0000,2.0000"
+    );
+
+    // Near-default values whose serialized form matches default are omitted.
+    let near_default = FunctionViewerQuery {
+        func: BaseFunction::SinX,
+        transform: TransformParams {
+            a: 1.0001,
+            b: 0.9999,
+            h: -0.0001,
+            k: 0.0001,
+        },
+        p: 2.0001,
+        center: [0.00001, -0.00001],
+        scale: 0.5001,
+    };
+    assert_eq!(
+        format_hash(&Route::FunctionViewer(near_default)),
+        "#function-viewer"
+    );
+
+    // Small non-zero a/b never serialize to "0" and round-trip cleanly.
+    for small in [0.0004, -0.0004, 1e-7] {
+        let small_q = FunctionViewerQuery {
+            transform: TransformParams {
+                a: small,
+                b: -small,
+                h: 0.0,
+                k: 0.0,
+            },
+            ..FunctionViewerQuery::default()
+        };
+        let hash = format_hash(&Route::FunctionViewer(small_q));
+        assert!(!hash.contains("a=0&") && !hash.ends_with("a=0"), "{hash}");
+        assert!(!hash.contains("b=0&") && !hash.ends_with("b=0"), "{hash}");
+        let Route::FunctionViewer(rt) = parse_hash(&hash) else {
+            panic_free_fail("expected FunctionViewer round-trip for small a/b");
+            return;
+        };
+        assert!((rt.transform.a - small).abs() <= small.abs() * 0.01);
+        assert!((rt.transform.b - (-small)).abs() <= small.abs() * 0.01);
+    }
 }
 
 fn panic_free_fail(msg: &str) {

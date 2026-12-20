@@ -492,10 +492,20 @@ fn gamut_map_oklch(origin: Oklch, gamut: Gamut) -> [f64; 3] {
         ];
     }
 
+    let mut clipped = clip(raw);
+    let origin_lab = oklch_to_oklab(l, c_orig, h);
+    // W3C CSS Color 4 §13.2 Step 8: return clip(origin) immediately when within JND.
+    if delta_e_ok(linear_target_to_oklab(clipped, gamut), origin_lab) < CSS_JND {
+        return [
+            linear_to_srgb(clipped[0]).clamp(0.0, 1.0),
+            linear_to_srgb(clipped[1]).clamp(0.0, 1.0),
+            linear_to_srgb(clipped[2]).clamp(0.0, 1.0),
+        ];
+    }
+
     let mut min_c = 0.0_f64;
     let mut max_c = c_orig;
     let mut min_in_gamut = true;
-    let mut clipped = clip(raw);
 
     // Bounded iteration count guarantees termination even for extreme f32 chroma values.
     for _ in 0..64 {

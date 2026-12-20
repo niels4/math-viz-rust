@@ -91,7 +91,7 @@ impl TextEngine {
         Self {
             fonts: FontStack::new(),
             shape_ctx: ShapeContext::new(),
-            scale_ctx: ScaleContext::new(),
+            scale_ctx: ScaleContext::with_max_entries(16),
         }
     }
 

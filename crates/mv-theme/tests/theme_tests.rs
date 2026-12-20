@@ -51,6 +51,54 @@ fn out_of_gamut_oklch_preserves_display_p3_headroom_over_srgb() {
 }
 
 #[test]
+fn slightly_out_of_gamut_within_jnd_returns_clipped_directly() {
+    // ElectricCyan primary/chart_line: slightly outside sRGB, within CSS Color 4 JND (0.02).
+    let cyan = Oklch::opaque(0.8442, 0.1457, 209.29);
+    let mapped = cyan.to_srgb();
+
+    // Direct clip(origin) in linear sRGB (CSS Color 4 matrices) for (0.8442, 0.1457, 209.29).
+    let h = 209.29_f64.to_radians();
+    let l = 0.8442_f64;
+    let a = 0.1457_f64 * h.cos();
+    let b = 0.1457_f64 * h.sin();
+    let l_ = l + 0.396_337_777_4 * a + 0.215_803_757_3 * b;
+    let m_ = l - 0.105_561_345_8 * a - 0.063_854_172_8 * b;
+    let s_ = l - 0.089_484_177_5 * a - 1.291_485_548_0 * b;
+    let (l3, m3, s3) = (l_ * l_ * l_, m_ * m_ * m_, s_ * s_ * s_);
+    let raw_r = 4.076_741_662_1 * l3 - 3.307_711_591_3 * m3 + 0.230_969_929_2 * s3;
+    let raw_g = -1.268_438_004_6 * l3 + 2.609_757_401_1 * m3 - 0.341_319_396_5 * s3;
+    let raw_b = -0.004_196_086_3 * l3 - 0.703_418_614_7 * m3 + 1.707_614_701_0 * s3;
+    assert!(
+        raw_r < 0.0,
+        "expected ElectricCyan raw red out of gamut: {raw_r}"
+    );
+    let encode = |c: f64| {
+        let clamped = c.clamp(0.0, 1.0);
+        if clamped <= 0.003_130_8 {
+            12.92 * clamped
+        } else {
+            1.055 * clamped.powf(1.0 / 2.4) - 0.055
+        }
+    };
+    let (er, eg, eb) = (encode(raw_r), encode(raw_g), encode(raw_b));
+    assert!(
+        (f64::from(mapped.r) - er).abs() < 1e-6,
+        "r: {} vs {er}",
+        mapped.r
+    );
+    assert!(
+        (f64::from(mapped.g) - eg).abs() < 1e-6,
+        "g: {} vs {eg}",
+        mapped.g
+    );
+    assert!(
+        (f64::from(mapped.b) - eb).abs() < 1e-6,
+        "b: {} vs {eb}",
+        mapped.b
+    );
+}
+
+#[test]
 fn color_mix_oklch_uses_shorter_hue_arc_and_handles_achromatic() {
     // 350° and 10° wrap across 0°, so the midpoint must be 0° (not 180°).
     let a = Oklch::opaque(0.6, 0.15, 350.0);

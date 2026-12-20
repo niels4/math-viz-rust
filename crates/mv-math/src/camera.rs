@@ -1,7 +1,5 @@
 //! Camera physics: wheel anchor zoom, 1-pointer pan with flick inertia, 2-finger pinch, and spring reset.
 
-use std::collections::BTreeMap;
-
 use crate::animation::{SPRING_DURATION_MS, spring_at};
 use crate::grid::{DEFAULT_CENTER, DEFAULT_SCALE, UNSCALED_UNIT_SIZE, clamp_scale};
 
@@ -57,7 +55,7 @@ pub struct CameraPhysics {
     anchor: [f64; 2],
     glide: Option<[f64; 2]>,
     reset_anim: Option<ResetAnimation>,
-    pointers: BTreeMap<PointerId, [f64; 2]>,
+    pointers: Vec<(PointerId, [f64; 2])>,
     samples: Vec<VelocitySample>,
 }
 
@@ -81,7 +79,7 @@ impl CameraPhysics {
             anchor: [0.0, 0.0],
             glide: None,
             reset_anim: None,
-            pointers: BTreeMap::new(),
+            pointers: Vec::new(),
             samples: Vec::new(),
         }
     }
@@ -161,6 +159,30 @@ impl CameraPhysics {
         ];
     }
 
+    fn pointer_pos(&self, id: PointerId) -> Option<[f64; 2]> {
+        self.pointers
+            .iter()
+            .find(|(pid, _)| *pid == id)
+            .map(|(_, p)| *p)
+    }
+
+    fn set_pointer(&mut self, id: PointerId, pos: [f64; 2]) {
+        if let Some((_, existing)) = self.pointers.iter_mut().find(|(pid, _)| *pid == id) {
+            *existing = pos;
+        } else {
+            self.pointers.push((id, pos));
+        }
+    }
+
+    fn remove_pointer(&mut self, id: PointerId) -> bool {
+        if let Some(idx) = self.pointers.iter().position(|(pid, _)| *pid == id) {
+            let _ = self.pointers.remove(idx);
+            true
+        } else {
+            false
+        }
+    }
+
     /// Records a pointer down event (screen coordinates relative to the canvas).
     pub fn pointer_down(&mut self, id: PointerId, pos: [f64; 2], time_ms: f64) {
         self.glide = None;
@@ -168,7 +190,7 @@ impl CameraPhysics {
             self.reset_anim = None;
             self.target_scale = self.cur.scale;
         }
-        let _ = self.pointers.insert(id, pos);
+        self.set_pointer(id, pos);
         if self.pointers.len() == 1 {
             self.samples.clear();
             self.samples.push(VelocitySample { time_ms, at: pos });
@@ -179,32 +201,27 @@ impl CameraPhysics {
 
     /// Handles a pointer move event (1-pointer pan or 2-finger pinch).
     pub fn pointer_move(&mut self, id: PointerId, pos: [f64; 2], time_ms: f64, viewport: [f64; 2]) {
-        let Some(&prev) = self.pointers.get(&id) else {
+        let Some(prev) = self.pointer_pos(id) else {
             return;
         };
         if self.pointers.len() == 1 {
-            let _ = self.pointers.insert(id, pos);
+            self.set_pointer(id, pos);
             self.pan_by(pos[0] - prev[0], pos[1] - prev[1]);
             self.samples.push(VelocitySample { time_ms, at: pos });
             self.trim_samples(time_ms);
             return;
         }
-        let mut keys = self.pointers.keys().copied();
-        let (Some(first_id), Some(second_id)) = (keys.next(), keys.next()) else {
-            let _ = self.pointers.insert(id, pos);
-            return;
-        };
-        let (Some(&a0), Some(&b0)) = (self.pointers.get(&first_id), self.pointers.get(&second_id))
+        let (Some(&(first_id, a0)), Some(&(second_id, b0))) =
+            (self.pointers.first(), self.pointers.get(1))
         else {
-            let _ = self.pointers.insert(id, pos);
+            self.set_pointer(id, pos);
             return;
         };
-        let _ = self.pointers.insert(id, pos);
+        self.set_pointer(id, pos);
         if id != first_id && id != second_id {
             return;
         }
-        let (Some(&a1), Some(&b1)) = (self.pointers.get(&first_id), self.pointers.get(&second_id))
-        else {
+        let (Some(a1), Some(b1)) = (self.pointer_pos(first_id), self.pointer_pos(second_id)) else {
             return;
         };
         self.pinch(a0, b0, a1, b1, viewport);
@@ -248,7 +265,7 @@ impl CameraPhysics {
 
     /// Handles pointer up or cancel, launching flick inertia if speed exceeds threshold.
     pub fn pointer_up(&mut self, id: PointerId, time_ms: f64) {
-        if self.pointers.remove(&id).is_none() {
+        if !self.remove_pointer(id) {
             return;
         }
         if !self.pointers.is_empty() {

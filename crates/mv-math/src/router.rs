@@ -1,5 +1,6 @@
 //! URL hash and query-parameter router matching `router-util.ts` and `FunctionViewer` params.
 
+use crate::format::{parse_nonzero_number, parse_number};
 use crate::functions::{BaseFunction, TransformParams};
 use crate::grid::{DEFAULT_CENTER, DEFAULT_SCALE, MAX_SCALE, MIN_SCALE};
 
@@ -103,11 +104,6 @@ fn parse_finite(raw: &str) -> Option<f64> {
     n.is_finite().then_some(n)
 }
 
-fn parse_nonzero_finite(raw: &str) -> Option<f64> {
-    let n = parse_finite(raw)?;
-    (n != 0.0).then_some(n)
-}
-
 fn parse_center(raw: &str) -> Option<[f64; 2]> {
     let (xs, ys) = raw.split_once(',')?;
     let x = parse_finite(xs)?;
@@ -152,27 +148,27 @@ fn parse_query(search: &str) -> FunctionViewerQuery {
                 }
             }
             "a" => {
-                if let Some(v) = parse_nonzero_finite(&val) {
+                if let Some(v) = parse_nonzero_number(&val) {
                     query.transform.a = v;
                 }
             }
             "b" => {
-                if let Some(v) = parse_nonzero_finite(&val) {
+                if let Some(v) = parse_nonzero_number(&val) {
                     query.transform.b = v;
                 }
             }
             "h" => {
-                if let Some(v) = parse_finite(&val) {
+                if let Some(v) = parse_number(&val) {
                     query.transform.h = v;
                 }
             }
             "k" => {
-                if let Some(v) = parse_finite(&val) {
+                if let Some(v) = parse_number(&val) {
                     query.transform.k = v;
                 }
             }
             "p" => {
-                if let Some(v) = parse_finite(&val) {
+                if let Some(v) = parse_number(&val) {
                     query.p = v;
                 }
             }
@@ -207,6 +203,34 @@ fn format_trimmed(v: f64, decimals: usize) -> String {
     }
 }
 
+/// Formats a float to fixed 4 decimal places, normalizing `-0.0000` to `0.0000`.
+fn format_fixed4(v: f64) -> String {
+    let s = format!("{v:.4}");
+    if s == "-0.0000" {
+        "0.0000".to_owned()
+    } else {
+        s
+    }
+}
+
+/// Formats a center coordinate pair with fixed 4 decimal places.
+fn format_center(center: [f64; 2]) -> String {
+    format!("{},{}", format_fixed4(center[0]), format_fixed4(center[1]))
+}
+
+/// Formats a non-zero scale parameter (`a` or `b`), preventing tiny non-zero values
+/// (e.g. `0.0004`) from rounding to `"0"` and failing `parse_hash`.
+fn format_scale_param(v: f64) -> String {
+    let rounded = format_trimmed(v, 3);
+    if rounded != "0" {
+        return rounded;
+    }
+    let sci = format!("{v:.2e}");
+    let parsed = sci.parse::<f64>().unwrap_or(v);
+    let fixed = format_trimmed(parsed, 9);
+    if fixed != "0" { fixed } else { sci }
+}
+
 /// Formats a scale to 3 significant figures, avoiding scientific notation for `[0.01, 100]`.
 fn format_sig3(v: f64) -> String {
     let clamped = v.clamp(MIN_SCALE, MAX_SCALE);
@@ -216,39 +240,56 @@ fn format_sig3(v: f64) -> String {
 }
 
 /// Serializes non-default `FunctionViewerQuery` fields into a query string.
+///
+/// Each parameter is omitted whenever its serialized form matches the serialized default.
 #[must_use]
 pub fn format_query(q: &FunctionViewerQuery) -> String {
+    let defaults = FunctionViewerQuery::default();
     let mut parts = Vec::new();
-    if q.func != BaseFunction::default() {
+    if q.func != defaults.func {
         parts.push(format!("func={}", q.func.slug()));
     }
-    if (q.transform.a - 1.0).abs() > 0.0 && q.transform.a.is_finite() && q.transform.a != 0.0 {
-        parts.push(format!("a={}", format_trimmed(q.transform.a, 3)));
+    if q.transform.a.is_finite() && q.transform.a != 0.0 {
+        let s = format_scale_param(q.transform.a);
+        if s != format_scale_param(defaults.transform.a) {
+            parts.push(format!("a={s}"));
+        }
     }
-    if (q.transform.b - 1.0).abs() > 0.0 && q.transform.b.is_finite() && q.transform.b != 0.0 {
-        parts.push(format!("b={}", format_trimmed(q.transform.b, 3)));
+    if q.transform.b.is_finite() && q.transform.b != 0.0 {
+        let s = format_scale_param(q.transform.b);
+        if s != format_scale_param(defaults.transform.b) {
+            parts.push(format!("b={s}"));
+        }
     }
-    if q.transform.h != 0.0 && q.transform.h.is_finite() {
-        parts.push(format!("h={}", format_trimmed(q.transform.h, 3)));
+    if q.transform.h.is_finite() {
+        let s = format_trimmed(q.transform.h, 3);
+        if s != format_trimmed(defaults.transform.h, 3) {
+            parts.push(format!("h={s}"));
+        }
     }
-    if q.transform.k != 0.0 && q.transform.k.is_finite() {
-        parts.push(format!("k={}", format_trimmed(q.transform.k, 3)));
+    if q.transform.k.is_finite() {
+        let s = format_trimmed(q.transform.k, 3);
+        if s != format_trimmed(defaults.transform.k, 3) {
+            parts.push(format!("k={s}"));
+        }
     }
-    if (q.p - DEFAULT_P).abs() > 0.0 && q.p.is_finite() {
-        parts.push(format!("p={}", format_trimmed(q.p, 3)));
+    if q.p.is_finite() {
+        let s = format_trimmed(q.p, 3);
+        if s != format_trimmed(defaults.p, 3) {
+            parts.push(format!("p={s}"));
+        }
     }
-    if (q.center[0] != DEFAULT_CENTER[0] || q.center[1] != DEFAULT_CENTER[1])
-        && q.center[0].is_finite()
-        && q.center[1].is_finite()
-    {
-        parts.push(format!(
-            "center={},{}",
-            format_trimmed(q.center[0], 4),
-            format_trimmed(q.center[1], 4)
-        ));
+    if q.center[0].is_finite() && q.center[1].is_finite() {
+        let s = format_center(q.center);
+        if s != format_center(defaults.center) {
+            parts.push(format!("center={s}"));
+        }
     }
-    if (q.scale - DEFAULT_SCALE).abs() > 0.0 && q.scale.is_finite() {
-        parts.push(format!("scale={}", format_sig3(q.scale)));
+    if q.scale.is_finite() {
+        let s = format_sig3(q.scale);
+        if s != format_sig3(defaults.scale) {
+            parts.push(format!("scale={s}"));
+        }
     }
     parts.join("&")
 }

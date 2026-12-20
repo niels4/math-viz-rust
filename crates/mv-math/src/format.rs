@@ -32,7 +32,13 @@ pub fn format_number(v: f64) -> String {
             "Infinity".to_owned()
         };
     }
-    let digits = format!("{:.2}", v.abs());
+    let digits = if v.abs() < 1e10 {
+        // Round ties half-away-from-zero to match JS `Math.abs(v).toFixed(2)` and `quantize`.
+        let cents = clean_precision12(v.abs() / QUANTUM).round();
+        format!("{:.2}", cents * QUANTUM)
+    } else {
+        format!("{:.2}", v.abs())
+    };
     if v < 0.0 && digits != "0.00" {
         format!("{MINUS}{digits}")
     } else {

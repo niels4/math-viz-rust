@@ -96,58 +96,56 @@ impl FringeTessellator {
         self.mesh.push_vertex(Vertex::new(x, y, color))
     }
 
-    pub(crate) fn push_raw_tri(&mut self, a: u32, b: u32, c: u32) -> bool {
-        self.mesh.push_tri(a, b, c)
+    pub(crate) fn push_raw_tri(&mut self, a: u32, b: u32, c: u32) {
+        let _ = self.mesh.push_tri(a, b, c);
     }
 
-    pub(crate) fn core_quad(&mut self, a: Edge, b: Edge, c: Edge, d: Edge, color: Color) -> bool {
+    pub(crate) fn core_quad(&mut self, a: Edge, b: Edge, c: Edge, d: Edge, color: Color) {
         let (Some(i0), Some(i1), Some(i2), Some(i3)) = (
             self.push_raw_vertex(a.x - a.nx * a.io, a.y - a.ny * a.io, color),
             self.push_raw_vertex(b.x - b.nx * b.io, b.y - b.ny * b.io, color),
             self.push_raw_vertex(c.x - c.nx * c.io, c.y - c.ny * c.io, color),
             self.push_raw_vertex(d.x - d.nx * d.io, d.y - d.ny * d.io, color),
         ) else {
-            return false;
+            return;
         };
-        self.push_raw_tri(i0, i1, i2) && self.push_raw_tri(i1, i3, i2)
+        self.push_raw_tri(i0, i1, i2);
+        self.push_raw_tri(i1, i3, i2);
     }
 
-    pub(crate) fn core_tri(&mut self, a: Edge, b: Edge, c: Edge, color: Color) -> bool {
+    pub(crate) fn core_tri(&mut self, a: Edge, b: Edge, c: Edge, color: Color) {
         let (Some(i0), Some(i1), Some(i2)) = (
             self.push_raw_vertex(a.x - a.nx * a.io, a.y - a.ny * a.io, color),
             self.push_raw_vertex(b.x - b.nx * b.io, b.y - b.ny * b.io, color),
             self.push_raw_vertex(c.x - c.nx * c.io, c.y - c.ny * c.io, color),
         ) else {
-            return false;
+            return;
         };
-        self.push_raw_tri(i0, i1, i2)
+        self.push_raw_tri(i0, i1, i2);
     }
 
-    pub(crate) fn core_fan(&mut self, center: [f32; 2], arc: &[Edge], color: Color) -> bool {
+    pub(crate) fn core_fan(&mut self, center: [f32; 2], arc: &[Edge], color: Color) {
         if arc.len() < 2 {
-            return true;
+            return;
         }
         let Some(ic) = self.push_raw_vertex(center[0], center[1], color) else {
-            return false;
+            return;
         };
         let mut prev: Option<u32> = None;
         for edge in arc {
             let px = edge.x - edge.nx * edge.io;
             let py = edge.y - edge.ny * edge.io;
             let Some(cur) = self.push_raw_vertex(px, py, color) else {
-                return false;
+                return;
             };
-            if let Some(p) = prev
-                && !self.push_raw_tri(ic, p, cur)
-            {
-                return false;
+            if let Some(p) = prev {
+                self.push_raw_tri(ic, p, cur);
             }
             prev = Some(cur);
         }
-        true
     }
 
-    pub(crate) fn emit_loop_buf(&mut self, buf: &mut Vec<Edge>, color: Color) -> bool {
+    pub(crate) fn emit_loop_buf(&mut self, buf: &mut Vec<Edge>, color: Color) {
         if buf.len() >= 2 {
             let mut write = 1usize;
             for read in 1..buf.len() {
@@ -164,13 +162,13 @@ impl FringeTessellator {
             }
             buf.truncate(write);
         }
-        self.fringe_loop(buf, color)
+        self.fringe_loop(buf, color);
     }
 
-    fn fringe_loop(&mut self, loop_edges: &[Edge], color: Color) -> bool {
+    fn fringe_loop(&mut self, loop_edges: &[Edge], color: Color) {
         let n = loop_edges.len();
         if n < 2 {
-            return true;
+            return;
         }
         let transparent = color.with_alpha(0.0);
         let mut ids: Vec<(u32, u32)> = Vec::with_capacity(n);
@@ -187,7 +185,7 @@ impl FringeTessellator {
                     transparent,
                 ),
             ) else {
-                return false;
+                return;
             };
             ids.push((ii, io));
         }
@@ -196,27 +194,25 @@ impl FringeTessellator {
             let (Some(ej), Some(ek), Some(&(i0, o0)), Some(&(i1, o1))) =
                 (loop_edges.get(j), loop_edges.get(k), ids.get(j), ids.get(k))
             else {
-                return false;
+                return;
             };
             let dx = ek.x - ej.x;
             let dy = ek.y - ej.y;
             if dx * dx + dy * dy < 1e-6 {
                 continue;
             }
-            if !self.push_raw_tri(i0, o0, i1) || !self.push_raw_tri(o0, o1, i1) {
-                return false;
-            }
+            self.push_raw_tri(i0, o0, i1);
+            self.push_raw_tri(o0, o1, i1);
         }
-        true
     }
 
-    fn fill_fan(&mut self, center: [f32; 2], rim: &[Edge], inset: bool, color: Color) -> bool {
+    fn fill_fan(&mut self, center: [f32; 2], rim: &[Edge], inset: bool, color: Color) {
         let n = rim.len();
         if n < 3 {
-            return true;
+            return;
         }
         let Some(ic) = self.push_raw_vertex(center[0], center[1], color) else {
-            return false;
+            return;
         };
         let mut ring: Vec<u32> = Vec::with_capacity(n);
         for edge in rim {
@@ -231,19 +227,16 @@ impl FringeTessellator {
                 edge.y
             };
             let Some(idx) = self.push_raw_vertex(x, y, color) else {
-                return false;
+                return;
             };
             ring.push(idx);
         }
         for j in 0..n {
             let k = if j + 1 == n { 0 } else { j + 1 };
-            if let (Some(&a), Some(&b)) = (ring.get(j), ring.get(k))
-                && !self.push_raw_tri(ic, a, b)
-            {
-                return false;
+            if let (Some(&a), Some(&b)) = (ring.get(j), ring.get(k)) {
+                self.push_raw_tri(ic, a, b);
             }
         }
-        true
     }
 
     fn fill_poly_internal(&mut self, pts: &[[f32; 2]], color: Color) {
@@ -299,10 +292,10 @@ impl FringeTessellator {
         }
 
         if rmin < 0.55 {
-            let _ = self.fill_fan([cx, cy], &loop_edges, false, color);
+            self.fill_fan([cx, cy], &loop_edges, false, color);
         } else {
-            let _ = self.fill_fan([cx, cy], &loop_edges, true, color);
-            let _ = self.emit_loop_buf(&mut loop_edges, color);
+            self.fill_fan([cx, cy], &loop_edges, true, color);
+            self.emit_loop_buf(&mut loop_edges, color);
         }
         self.edges_loop = loop_edges;
     }
@@ -547,7 +540,7 @@ impl Draw2d for FringeTessellator {
                 for i in 0..ring_len {
                     let j = if i + 1 == ring_len { 0 } else { i + 1 };
                     if let (Some(&a), Some(&b)) = (curr_ring.get(i), curr_ring.get(j)) {
-                        let _ = self.push_raw_tri(center_id, a, b);
+                        self.push_raw_tri(center_id, a, b);
                     }
                 }
             } else {
@@ -559,8 +552,8 @@ impl Draw2d for FringeTessellator {
                         curr_ring.get(i),
                         curr_ring.get(j),
                     ) {
-                        let _ = self.push_raw_tri(p0, c0, p1);
-                        let _ = self.push_raw_tri(p1, c0, c1);
+                        self.push_raw_tri(p0, c0, p1);
+                        self.push_raw_tri(p1, c0, c1);
                     }
                 }
             }
