@@ -43,7 +43,9 @@ use sdl3_sys::video::{
 };
 
 #[cfg(target_os = "macos")]
-use sdl3_sys::render::SDL_CreateGPURenderer;
+use sdl3_sys::gpu::SDL_GetGPUDeviceDriver;
+#[cfg(target_os = "macos")]
+use sdl3_sys::render::{SDL_CreateGPURenderer, SDL_GetGPURendererDevice};
 
 /// Returns the latest SDL error message as a UTF-8 string.
 #[must_use]
@@ -295,6 +297,41 @@ impl SdlRenderer {
         // SAFETY: `ptr` is a valid NUL-terminated static string returned by SDL_GetRendererName.
         let cstr = unsafe { CStr::from_ptr(ptr) };
         cstr.to_string_lossy().into_owned()
+    }
+
+    /// Queries the underlying `SDL_GPUDevice` driver name when backed by `SDL_GPURenderer`.
+    #[must_use]
+    pub fn gpu_driver_name(&self) -> Option<String> {
+        #[cfg(target_os = "macos")]
+        {
+            // SAFETY: `self.ptr` is a live SDL_Renderer on the main thread.
+            let dev = unsafe { SDL_GetGPURendererDevice(self.ptr.as_ptr()) };
+            if dev.is_null() {
+                return None;
+            }
+            // SAFETY: `dev` is a live SDL_GPUDevice owned by `self.ptr` on the main thread.
+            let ptr: *const c_char = unsafe { SDL_GetGPUDeviceDriver(dev) };
+            if ptr.is_null() {
+                return None;
+            }
+            // SAFETY: `ptr` is a valid NUL-terminated static string returned by SDL_GetGPUDeviceDriver.
+            let cstr = unsafe { CStr::from_ptr(ptr) };
+            Some(cstr.to_string_lossy().into_owned())
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            None
+        }
+    }
+
+    /// Returns a formatted driver description such as `"gpu (metal)"` or `"software"`.
+    #[must_use]
+    pub fn driver_label(&self) -> String {
+        let name = self.name();
+        match self.gpu_driver_name() {
+            Some(gpu) => format!("{name} ({gpu})"),
+            None => name,
+        }
     }
 
     /// Sets the active draw/clear color in sRGB floats.

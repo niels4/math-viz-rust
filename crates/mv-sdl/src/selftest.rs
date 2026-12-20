@@ -14,7 +14,7 @@ use crate::shot::HeadlessTarget;
 /// Executes headless checks across WelcomePage, FunctionViewer desktop, and mobile portrait/landscape.
 pub fn run_selftest() -> Result<(), String> {
     let mut target = HeadlessTarget::new(1280, 800)?;
-    let driver = target.renderer.name();
+    let driver = target.renderer.driver_label();
     eprintln!("math-viz-rust --selftest: renderer={driver}");
 
     let mut text = TextEngine::new();

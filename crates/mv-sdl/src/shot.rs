@@ -25,14 +25,42 @@ pub(crate) struct HeadlessTarget {
 
 impl HeadlessTarget {
     pub(crate) fn new(width: u32, height: u32) -> Result<Self, String> {
+        #[cfg(target_os = "macos")]
+        {
+            // SDL3's Metal GPU backend checks `video_device->Metal_CreateView != NULL`,
+            // which is populated by Cocoa (not the `dummy` video driver). Initializing
+            // video without `dummy` and calling `SDL_CreateGPURenderer(null, null)` opens
+            // a headless Metal device with zero windows.
+            if let Ok(ctx) = SdlContext::init_video() {
+                match SdlRenderer::create_headless_gpu() {
+                    Ok(renderer) => {
+                        return Ok(Self {
+                            scene_renderer: SceneRenderer::new(),
+                            renderer,
+                            _window: None,
+                            _ctx: ctx,
+                        });
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "math-viz-rust: headless Metal GPU renderer unavailable ({err}), falling back to dummy/software"
+                        );
+                        drop(ctx);
+                    }
+                }
+            }
+        }
+
         let _ = set_hint(SDL_HINT_VIDEO_DRIVER, c"dummy");
         let ctx = SdlContext::init_video()?;
-
-        let (window, renderer) = create_headless_renderer(width, height)?;
+        let w = i32::try_from(width.clamp(1, 8192)).map_err(|e| format!("width overflow: {e}"))?;
+        let h =
+            i32::try_from(height.clamp(1, 8192)).map_err(|e| format!("height overflow: {e}"))?;
+        let (window, renderer) = SdlWindow::create_with_renderer(c"math-viz-rust-headless", w, h)?;
         Ok(Self {
             scene_renderer: SceneRenderer::new(),
             renderer,
-            _window: window,
+            _window: Some(window),
             _ctx: ctx,
         })
     }
@@ -75,28 +103,11 @@ impl Drop for HeadlessTarget {
     }
 }
 
-fn create_headless_renderer(
-    width: u32,
-    height: u32,
-) -> Result<(Option<SdlWindow>, SdlRenderer), String> {
-    #[cfg(target_os = "macos")]
-    {
-        if let Ok(renderer) = SdlRenderer::create_headless_gpu() {
-            return Ok((None, renderer));
-        }
-    }
-
-    let w = i32::try_from(width.clamp(1, 8192)).map_err(|e| format!("width overflow: {e}"))?;
-    let h = i32::try_from(height.clamp(1, 8192)).map_err(|e| format!("height overflow: {e}"))?;
-    let (win, ren) = SdlWindow::create_with_renderer(c"math-viz-rust-headless", w, h)?;
-    Ok((Some(win), ren))
-}
-
 /// Renders a single deterministic frame (`reduced_motion: true`) and writes a PNG to `out_path`.
 pub fn run_shot(args: &CliArgs, out_path: &Path) -> Result<(), String> {
     let viewport = args.to_viewport();
     let mut target = HeadlessTarget::new(args.width, args.height)?;
-    let driver = target.renderer.name();
+    let driver = target.renderer.driver_label();
     eprintln!("math-viz-rust --shot: renderer={driver}");
 
     let mut text = TextEngine::new();
