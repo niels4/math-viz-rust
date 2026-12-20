@@ -8,7 +8,7 @@ publish.workspace = true
 
 [lib]
 name = "mv_app"
-crate-type = ["rlib", "staticlib", "cdylib"]
+crate-type = ["rlib"]
 
 [[bin]]
 name = "math-viz-rust"

@@ -1,0 +1,44 @@
+name: math-viz-rust
+options:
+  bundleIdPrefix: local.mathviz
+
+targets:
+  math-viz-rust-ios:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ../ios/main.c
+    info:
+      path: ../ios/Info.plist
+      properties:
+        CFBundleDisplayName: MathViz
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_NAME: math-viz-rust
+        PRODUCT_BUNDLE_IDENTIFIER: local.mathviz.ios
+        SUPPORTED_PLATFORMS: iphonesimulator
+        ARCHS: arm64
+        HEADER_SEARCH_PATHS: ../vendor/ios-sim/sdl3/include
+        SYSTEM_HEADER_SEARCH_PATHS: ../vendor/ios-sim/sdl3/include
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_REQUIRED: NO
+        AD_HOC_CODE_SIGNING_ALLOWED: YES
+        ENABLE_ADDRESS_SANITIZER: NO
+        ENABLE_UNDEFINED_BEHAVIOR_SANITIZER: NO
+        OTHER_LDFLAGS: >-
+          ../target-ios/aarch64-apple-ios-sim/release/libmv_app.a
+          ../vendor/ios-sim/sdl3/lib/libSDL3.a
+          -framework AudioToolbox -framework AVFoundation -framework CoreAudio
+          -framework CoreBluetooth -framework CoreGraphics
+          -weak_framework CoreHaptics -framework CoreMedia -framework CoreMotion
+          -framework CoreVideo -framework Foundation -framework GameController
+          -framework Metal -framework OpenGLES -framework QuartzCore
+          -framework UIKit -weak_framework UniformTypeIdentifiers
+          -ObjC -lm -lpthread
