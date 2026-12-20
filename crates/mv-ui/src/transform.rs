@@ -12,9 +12,9 @@ use mv_theme::{
 };
 
 use crate::points::any_transform_changed;
-use crate::state_helpers::{default_param_value, is_param_changed, param_color, param_label};
+use crate::state_helpers::{is_param_changed, param_color, param_label};
 use crate::types::{ControlId, HIT_LAYER_CONTROL, HIT_LAYER_UI, TextFieldId};
-use crate::widgets::{draw_card, draw_chip, draw_focus_ring, draw_tooltip, tint_alpha};
+use crate::widgets::{draw_card, draw_chip, draw_focus_ring, draw_tooltip, flush_mesh, tint_alpha};
 use crate::{AppState, CursorKind};
 
 /// Renders the desktop `Transform` card and records `(row_rect, param)` when scrubbing so the
@@ -33,6 +33,7 @@ pub fn draw_transform_card(
     ruler_overlay: &mut Option<(Rect, TransformParam)>,
 ) {
     draw_card(tess, rect, palette.section, palette);
+    flush_mesh(scene, tess);
     let inner_x = rect.x + CARD_PADDING_X;
     let inner_w = rect.w - 2.0 * CARD_PADDING_X;
     let mut cy = rect.y + CARD_PADDING_TOP;
@@ -56,6 +57,7 @@ pub fn draw_transform_card(
         if hovered {
             tess.fill_round_rect(btn, RADIUS_CARD, palette.secondary);
         }
+        flush_mesh(scene, tess);
         let fg = if hovered {
             palette.foreground
         } else {
@@ -98,6 +100,7 @@ pub fn draw_transform_card(
                 [inner_x + inner_w - 8.0, div_y],
                 &StrokeStyle::solid(palette.background_muted, 1.0),
             );
+            flush_mesh(scene, tess);
             cy += 17.0;
         }
         let row_rect = Rect::new(inner_x, cy, inner_w, TRANSFORM_ROW_HEIGHT);
@@ -130,6 +133,7 @@ fn draw_transform_row(
 
     if lit {
         tess.fill_round_rect(rect, RADIUS_CARD, tint_alpha(ink, 0.18));
+        flush_mesh(scene, tess);
     }
     state.layout.push_hit(
         rect,
@@ -180,6 +184,7 @@ fn draw_transform_row(
         if hovered {
             tess.fill_round_rect(reset_rect, RADIUS_CARD, palette.secondary);
         }
+        flush_mesh(scene, tess);
         scene.push_icon(IconCmd::new(
             IconId::Reset,
             Rect::new(reset_rect.x + 4.0, reset_rect.y + 4.0, 16.0, 16.0),
@@ -212,6 +217,7 @@ fn draw_transform_row(
         if state.focused == Some(ControlId::TransformFlip(param)) {
             draw_focus_ring(tess, flip_rect, RADIUS_CARD, palette.primary);
         }
+        flush_mesh(scene, tess);
         let icon = if param == TransformParam::A {
             IconId::FlipVertical
         } else {
@@ -268,6 +274,7 @@ fn draw_transform_row(
 
     // Chevrons.
     let chev_color = if active_edit.is_some() { ink } else { border };
+    flush_mesh(scene, tess);
     scene.push_icon(IconCmd::new(
         IconId::ChevronLeft,
         Rect::new(scrub_rect.x + 9.0, cy - 6.0, 6.0, 12.0),
@@ -315,6 +322,7 @@ fn draw_transform_row(
                 &StrokeStyle::solid(palette.foreground, 1.5),
             );
         }
+        flush_mesh(scene, tess);
     }
     scene.push_text(TextCmd::new(
         display,
@@ -336,13 +344,31 @@ fn draw_transform_row(
         HIT_LAYER_CONTROL,
     );
 
-    // Subtle tip when invalid while editing.
-    if let Some(ref edit) = active_edit
-        && edit.invalid
-    {
+    // Tooltip when editing (error restores start_value) or hovered (not scrubbing).
+    if let Some(ref edit) = active_edit {
+        let msg = if edit.invalid {
+            format!(
+                "Type a number · Esc puts back {}",
+                format_number(edit.start_value)
+            )
+        } else {
+            "Enter apply · Esc cancel · nudge 0.1".to_owned()
+        };
+        draw_tooltip(
+            scene,
+            tess,
+            te,
+            &msg,
+            scrub_rect.right(),
+            scrub_rect.bottom() + 4.0,
+            true,
+            edit.invalid,
+            palette,
+        );
+    } else if scrub_mode.is_none() && state.hovered == Some(ControlId::ScrubValue(param)) {
         let msg = format!(
-            "Type a number · Esc puts back {}",
-            format_number(default_param_value(param))
+            "Drag sideways · double-click: back to {}",
+            if param.is_scale() { "1" } else { "0" }
         );
         draw_tooltip(
             scene,
@@ -352,7 +378,7 @@ fn draw_transform_row(
             scrub_rect.right(),
             scrub_rect.bottom() + 4.0,
             true,
-            true,
+            false,
             palette,
         );
     }

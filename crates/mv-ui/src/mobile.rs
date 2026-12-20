@@ -16,7 +16,9 @@ use crate::types::{ControlId, HIT_LAYER_CONTROL, HIT_LAYER_OVERLAY};
 use crate::viewer::{
     draw_function_card, draw_plane_card, draw_points_card, draw_round_icon_button,
 };
-use crate::widgets::{draw_chip, draw_focus_ring, draw_shadow_only, draw_tape, usize_to_f32};
+use crate::widgets::{
+    draw_chip, draw_focus_ring, draw_shadow_only, draw_tape, flush_mesh, usize_to_f32,
+};
 use crate::{AppState, CursorKind, Viewport};
 
 /// Renders `FunctionViewer` in Mobile Portrait or Mobile Landscape layout,
@@ -304,6 +306,7 @@ fn draw_single_tag(
     if state.focused == Some(ControlId::TransformTag(param)) {
         draw_focus_ring(tess, rect, RADIUS_CARD, palette.primary);
     }
+    flush_mesh(scene, tess);
 
     // 20x20 colored letter chip.
     let chip = Rect::new(rect.x + 0.5 * (rect.w - 20.0), rect.y + 5.0, 20.0, 20.0);

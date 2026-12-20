@@ -26,8 +26,8 @@ use crate::state_helpers::{build_plot_handles, build_plot_markers, param_color};
 use crate::transform::draw_transform_card;
 use crate::types::{ControlId, HIT_LAYER_CONTROL, HIT_LAYER_PLANE};
 use crate::widgets::{
-    draw_card, draw_focus_ring, draw_shadow_only, draw_tape, draw_tooltip, f64_to_f32, taffy_rect,
-    usize_to_f32,
+    draw_card, draw_focus_ring, draw_shadow_only, draw_tape, draw_tooltip, f64_to_f32, flush_mesh,
+    taffy_rect, usize_to_f32,
 };
 use crate::{AppState, CursorKind, Viewport};
 use taffy::prelude::TaffyGridLine;
@@ -394,6 +394,7 @@ pub fn draw_plane_card(
         if state.focused == Some(ControlId::CameraReset) {
             draw_focus_ring(&mut tess, btn, RADIUS_CARD, palette.primary);
         }
+        flush_mesh(scene, &mut tess);
         scene.push_icon(IconCmd::new(
             IconId::Reset,
             Rect::new(btn.x + 10.0, btn.y + 10.0, 16.0, 16.0),
@@ -463,6 +464,7 @@ fn draw_topbar_desktop(
     tess: &mut FringeTessellator,
 ) {
     draw_card(tess, rect, palette.background_muted, palette);
+    flush_mesh(scene, tess);
 
     let cy = rect.y + 0.5 * rect.h;
     let mut cx = rect.x + 20.0;
@@ -598,6 +600,7 @@ pub fn draw_round_icon_button(
     if state.focused == Some(id) {
         draw_focus_ring(tess, rect, r, palette.primary);
     }
+    flush_mesh(scene, tess);
     scene.push_icon(IconCmd::new(
         icon,
         Rect::new(
@@ -634,6 +637,7 @@ pub fn draw_function_card(
 
     if !mobile {
         draw_card(tess, rect, palette.section, palette);
+        flush_mesh(scene, tess);
         scene.push_text(TextCmd::new(
             "Function",
             [inner_x, cy + 14.0],
@@ -711,6 +715,7 @@ pub fn draw_function_card(
         if state.focused == Some(ControlId::FuncOption(func)) {
             draw_focus_ring(tess, btn, RADIUS_CARD, palette.primary);
         }
+        flush_mesh(scene, tess);
         let fg = if selected {
             palette.primary_foreground
         } else {
@@ -806,6 +811,7 @@ pub fn draw_points_card(
 
     if !mobile {
         draw_card(tess, rect, palette.section, palette);
+        flush_mesh(scene, tess);
         scene.push_text(TextCmd::new(
             "Points",
             [inner_x, cy + 14.0],

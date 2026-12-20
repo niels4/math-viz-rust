@@ -10,7 +10,7 @@ use mv_theme::{RADIUS_CARD, ThemePalette};
 use crate::CursorKind;
 use crate::state_helpers::param_color;
 use crate::types::{ControlId, HIT_LAYER_CONTROL, LayoutCache};
-use crate::widgets::tint_alpha;
+use crate::widgets::{flush_mesh, tint_alpha};
 
 /// Font style for math variables (`f`, `x`, `a`, `b`, `h`, `k`).
 fn math_var(size: f32) -> FontStyle {
@@ -385,6 +385,7 @@ fn render_node(
                     Rect::new(rect.x, rect.bottom() - underline_h, rect.w, underline_h),
                     ink,
                 );
+                flush_mesh(scene, tess);
             }
             if interactive {
                 layout.push_hit(
@@ -450,6 +451,7 @@ fn render_node(
                 ),
                 color,
             );
+            flush_mesh(scene, tess);
 
             let den_x = x + 0.5 * (total_w - den.width() * scale);
             let den_cy = bar_y + bar_s + gap_s + 0.5 * den.height() * scale;

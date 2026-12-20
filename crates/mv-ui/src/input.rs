@@ -102,9 +102,9 @@ pub fn dispatch_event(
             dx: _,
             dy,
             line_mode,
-            modifiers: _,
+            modifiers,
         } => {
-            on_wheel(state, x, y, dy, line_mode);
+            on_wheel(state, x, y, dy, line_mode, modifiers);
         }
         InputEvent::KeyDown {
             key,
@@ -141,6 +141,15 @@ fn on_pointer_down(
     let hit = state
         .layout
         .hit_test_active(x, y, state.about_open, state.settings_open);
+
+    // Ignore secondary non-pinch pointer presses while another drag is active so
+    // scrub_modes / p_dragging / active_drag cannot leak or be overwritten.
+    if let Some(ref drag) = state.active_drag {
+        let same_pointer = active_drag_pointer_id(drag) == id;
+        if !same_pointer {
+            return;
+        }
+    }
 
     // About modal intercepts everything while open.
     if state.about_open {
@@ -545,6 +554,15 @@ fn on_pointer_move(
     let hit = state
         .layout
         .hit_test_active(x, y, state.about_open, state.settings_open);
+
+    // Ignore secondary non-pinch pointer presses while another drag is active so
+    // scrub_modes / p_dragging / active_drag cannot leak or be overwritten.
+    if let Some(ref drag) = state.active_drag {
+        let same_pointer = active_drag_pointer_id(drag) == id;
+        if !same_pointer {
+            return;
+        }
+    }
     state.hovered = hit.map(|h| h.id);
     state.cursor = hit.map_or(CursorKind::Default, |h| h.cursor);
 
@@ -729,11 +747,26 @@ fn on_pointer_up(
 }
 
 fn on_pointer_cancel(state: &mut AppState, id: PointerId, time_ms: f64) {
-    if state.active_drag.is_some() {
+    if state
+        .active_drag
+        .as_ref()
+        .is_some_and(|drag| active_drag_pointer_id(drag) == id)
+    {
         state.active_drag = None;
         state.p_dragging = false;
         state.clear_scrub_modes();
         state.update_moved_tracker();
     }
     state.camera.pointer_up(id, time_ms);
+}
+
+const fn active_drag_pointer_id(drag: &ActiveDrag) -> PointerId {
+    match drag {
+        ActiveDrag::Scrub { pointer_id, .. }
+        | ActiveDrag::Tag { pointer_id, .. }
+        | ActiveDrag::Slider { pointer_id }
+        | ActiveDrag::ShiftHandle { pointer_id, .. }
+        | ActiveDrag::ScaleHandle { pointer_id, .. }
+        | ActiveDrag::MarkerP { pointer_id, .. } => *pointer_id,
+    }
 }

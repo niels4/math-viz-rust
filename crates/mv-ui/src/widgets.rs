@@ -118,6 +118,16 @@ pub fn draw_focus_ring(tess: &mut FringeTessellator, rect: Rect, radius: f32, pr
     );
 }
 
+/// Flushes any buffered geometry from `tess` into `scene` immediately so subsequent
+/// `TextCmd` / `IconCmd` / overlapping elements obey painter's order.
+pub fn flush_mesh(scene: &mut SceneList, tess: &mut FringeTessellator) {
+    let mesh = tess.take_mesh();
+    if !mesh.is_empty() {
+        scene.push_mesh(mesh);
+    }
+    tess.begin();
+}
+
 /// Draws a colored parameter letter chip (`a`, `k`, `b`, `h`).
 #[expect(
     clippy::too_many_arguments,
@@ -134,6 +144,7 @@ pub fn draw_chip(
     radius: f32,
 ) {
     tess.fill_round_rect(rect, radius, bg);
+    flush_mesh(scene, tess);
     let [cx, cy] = rect.center();
     scene.push_text(TextCmd::new(
         letter,
@@ -555,6 +566,7 @@ pub fn draw_tooltip(
     } else {
         palette.foreground
     };
+    flush_mesh(scene, tess);
     draw_shadow_only(tess, rect, RADIUS_CARD, palette);
     tess.fill_round_rect(rect, RADIUS_CARD, palette.card);
     tess.stroke_round_rect(
@@ -562,6 +574,7 @@ pub fn draw_tooltip(
         RADIUS_CARD - 0.5,
         &StrokeStyle::solid(border, 1.0),
     );
+    flush_mesh(scene, tess);
     scene.push_text(TextCmd::new(
         text,
         [rect.x + 8.0, rect.y + 0.5 * rect.h],

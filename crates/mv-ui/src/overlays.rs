@@ -12,7 +12,9 @@ use mv_theme::{
 
 use crate::CursorKind;
 use crate::types::{ControlId, HIT_LAYER_MODAL, HIT_LAYER_OVERLAY};
-use crate::widgets::{draw_card, draw_shadow_only, draw_theme_swatch, tint_alpha, wrap_lines};
+use crate::widgets::{
+    draw_card, draw_shadow_only, draw_theme_swatch, flush_mesh, tint_alpha, wrap_lines,
+};
 use crate::{AppState, Viewport};
 
 const APPEARANCE_OPTIONS: [(AppearanceMode, &str, IconId); 3] = [
@@ -56,6 +58,7 @@ pub fn render_settings_menu(
     scene.push_layer(DrawLayer::Overlay);
     let mut tess = FringeTessellator::new();
     draw_card(&mut tess, rect, palette.card, palette);
+    flush_mesh(scene, &mut tess);
     state.layout.push_hit(
         rect,
         ControlId::SettingsPopover,
@@ -105,6 +108,7 @@ pub fn render_settings_menu(
                 &StrokeStyle::solid(palette.border, 1.0),
             );
         }
+        flush_mesh(scene, &mut tess);
         let fg = if selected {
             palette.primary_foreground
         } else {
@@ -181,6 +185,7 @@ pub fn render_settings_menu(
             Rect::new(row.x + 12.0, row.y + 8.0, 30.0, 20.0),
             theme,
         );
+        flush_mesh(scene, &mut tess);
         let name_style = FontStyle::sans(16.0).with_weight(if selected { 600.0 } else { 400.0 });
         scene.push_text(TextCmd::new(
             theme.display_name(),
@@ -218,6 +223,7 @@ pub fn render_settings_menu(
     if state.hovered == Some(ControlId::SettingsDevPages) {
         tess.fill_rect(dev_row, palette.secondary);
     }
+    flush_mesh(scene, &mut tess);
     scene.push_text(TextCmd::new(
         "Developer pages",
         [dev_row.x + 12.0, dev_row.y + 0.5 * dev_row.h],
@@ -282,6 +288,7 @@ pub fn render_about_modal(
         CursorKind::Default,
         HIT_LAYER_MODAL,
     );
+    flush_mesh(scene, &mut tess);
 
     // Header: Logo + "About MathViz" + Close button (`IconId::Close`).
     let pad = 20.0_f32;
@@ -303,6 +310,7 @@ pub fn render_about_modal(
     if state.hovered == Some(ControlId::ModalClose) {
         tess.fill_round_rect(close_rect, RADIUS_CARD, palette.secondary);
     }
+    flush_mesh(scene, &mut tess);
     scene.push_icon(IconCmd::new(
         IconId::Close,
         Rect::new(close_rect.x + 7.0, close_rect.y + 7.0, 14.0, 14.0),
@@ -352,6 +360,7 @@ pub fn render_about_modal(
         [rect.right() - pad, foot_y],
         &StrokeStyle::solid(palette.border, 1.0),
     );
+    flush_mesh(scene, &mut tess);
     scene.push_text(TextCmd::new(
         "Version 0.1.0",
         [rect.x + pad, foot_y + 22.0],

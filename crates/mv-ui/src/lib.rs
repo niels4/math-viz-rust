@@ -16,6 +16,8 @@ mod widgets;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tests_regression;
 
 pub use api::{
     AppConfig, CursorKind, InputEvent, Key, Modifiers, MouseButton, SafeAreaInsets, Viewport,

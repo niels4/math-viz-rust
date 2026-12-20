@@ -21,7 +21,10 @@ use taffy::{
 
 use crate::state_helpers::param_color;
 use crate::types::{ControlId, HIT_LAYER_CONTROL, HIT_LAYER_UI};
-use crate::widgets::{compute_fit_scale, draw_chip, draw_focus_ring, taffy_rect, wrap_lines};
+use crate::viewer::offset_scene_commands;
+use crate::widgets::{
+    compute_fit_scale, draw_chip, draw_focus_ring, flush_mesh, taffy_rect, wrap_lines,
+};
 use crate::{AppState, CursorKind, Viewport};
 
 const HINT_PARAMS: [TransformParam; 4] = [
@@ -114,8 +117,29 @@ pub fn render_welcome(
     tess.fill_rect(Rect::new(0.0, 0.0, w, h), palette.background);
     scene.push_mesh(tess.take_mesh());
 
+    // Pre-measure wrapped description so stacked mode places HeroPlane strictly below it.
+    let zoom = if stacked { 1.8 } else { 1.0 };
+    let desc_style_design = FontStyle::sans(22.0 * zoom).with_weight(400.0);
+    let desc_max_w = if stacked {
+        WELCOME_RIGHT_WIDTH
+    } else {
+        WELCOME_LEFT_WIDTH
+    };
+    let desc_lines_count = wrap_lines(
+        "A demonstration of interactive UI elements with plotted functions that you can drag and stretch.",
+        desc_max_w,
+        desc_style_design,
+        te,
+    )
+    .len();
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "Description wraps to at most a handful of lines"
+    )]
+    let left_h_design = 96.0 * zoom + 28.0 * zoom + (desc_lines_count as f32) * (22.0 * zoom * 1.5);
+
     // Build layout in virtual design-space coordinates (scaled by `fit` to screen space).
-    let (left_col_rect, hero_rect) = compute_welcome_layout(vw, vh, stacked);
+    let (left_col_rect, hero_rect) = compute_welcome_layout(vw, vh, stacked, left_h_design);
     let scale_rect = |r: Rect| Rect::new(r.x * fit, r.y * fit, r.w * fit, r.h * fit);
     let hero_screen = scale_rect(hero_rect);
 
@@ -167,7 +191,7 @@ pub fn render_welcome(
             tess.stroke_line(
                 [sx, 0.0],
                 [sx, h],
-                &StrokeStyle::solid(color, 1.0_f32.max(fit)).with_cap(LineCap::Butt),
+                &StrokeStyle::solid(color, fit).with_cap(LineCap::Butt),
             );
         }
         gx += step;
@@ -182,7 +206,7 @@ pub fn render_welcome(
             tess.stroke_line(
                 [0.0, sy],
                 [w, sy],
-                &StrokeStyle::solid(color, 1.0_f32.max(fit)).with_cap(LineCap::Butt),
+                &StrokeStyle::solid(color, fit).with_cap(LineCap::Butt),
             );
         }
         gy += step;
@@ -218,8 +242,11 @@ pub fn render_welcome(
     }
     curves.push(mv_draw::PlotCurve::solid(&solid_eval));
 
-    // Render hero plane without scale legend, handles, or markers (matching HeroPlane.tsx).
-    draw_cartesian_plane_content(scene, &grid, palette, Some(te), &curves, &[], &[], &[]);
+    // Render hero plane into a local SceneList and offset into hero_screen coordinates.
+    let mut local = SceneList::new();
+    draw_cartesian_plane_content(&mut local, &grid, palette, Some(te), &curves, &[], &[], &[]);
+    offset_scene_commands(&mut local, hero_screen.x, hero_screen.y);
+    scene.commands.append(&mut local.commands);
     scene.pop_clip();
 
     // Hero plane border and hit region.
@@ -230,6 +257,7 @@ pub fn render_welcome(
         (RADIUS_CARD * fit - 0.5).max(0.0),
         &StrokeStyle::solid(palette.border, 1.0),
     );
+    flush_mesh(scene, &mut tess);
     state.layout.push_hit(
         hero_screen,
         ControlId::WelcomeHeroPlane,
@@ -238,7 +266,6 @@ pub fn render_welcome(
     );
 
     // Left / text column elements.
-    let zoom = if stacked { 1.8 } else { 1.0 };
     let text_scale = fit * zoom;
     let col_x = left_col_rect.x * fit;
     let col_w = left_col_rect.w * fit;
@@ -309,6 +336,7 @@ pub fn render_welcome(
             palette.primary,
         );
     }
+    flush_mesh(scene, &mut tess);
     scene.push_text(TextCmd::new(
         cta_label,
         [
@@ -420,12 +448,12 @@ pub fn render_welcome(
 }
 
 /// Computes Taffy-backed design-space rects for `(left_text_col, hero_plane)`.
-fn compute_welcome_layout(vw: f32, vh: f32, stacked: bool) -> (Rect, Rect) {
+fn compute_welcome_layout(vw: f32, vh: f32, stacked: bool, left_h_measured: f32) -> (Rect, Rect) {
     let mut tree: TaffyTree<()> = TaffyTree::new();
 
     let (left_node, hero_node, root_style) = if stacked {
         let content_w = WELCOME_RIGHT_WIDTH;
-        let left_h = 340.0_f32;
+        let left_h = left_h_measured.max(340.0);
         let Ok(left) = tree.new_leaf(Style {
             size: Size {
                 width: Dimension::length(content_w),

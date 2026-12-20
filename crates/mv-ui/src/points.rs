@@ -13,7 +13,8 @@ use mv_theme::{IconId, RADIUS_CARD, ThemePalette};
 use crate::state_helpers::{is_param_changed, off_side};
 use crate::types::{ControlId, HIT_LAYER_CONTROL, TextFieldId};
 use crate::widgets::{
-    draw_focus_ring, draw_off_arrow, draw_point_mark, draw_tooltip, f64_to_f32, tint_alpha,
+    draw_focus_ring, draw_off_arrow, draw_point_mark, draw_tooltip, f64_to_f32, flush_mesh,
+    tint_alpha,
 };
 use crate::{AppState, CursorKind};
 
@@ -55,6 +56,7 @@ pub fn draw_p_row(
     let mut cx = head.x + 9.0;
     let cy = head.y + 15.0;
     draw_point_mark(tess, cx, cy, false, false, palette);
+    flush_mesh(scene, tess);
     cx += 17.0;
     scene.push_text(TextCmd::new(
         "P",
@@ -118,6 +120,7 @@ pub fn draw_p_row(
                 5.5,
                 &StrokeStyle::solid(palette.primary, 1.0),
             );
+            flush_mesh(scene, tess);
             scene.push_text(TextCmd::new(
                 "moved",
                 [badge.x + 8.0, cy],
@@ -204,6 +207,7 @@ pub fn draw_q_row(
     let mut cx = head.x + 9.0;
     let cy = head.y + 15.0;
     draw_point_mark(tess, cx, cy, true, false, palette);
+    flush_mesh(scene, tess);
     cx += 17.0;
     let q_style = FontStyle::math(20.0).with_italic(true).with_weight(400.0);
     scene.push_text(TextCmd::new(
@@ -258,6 +262,7 @@ fn draw_compact_reset_all(
     if hovered {
         tess.fill_round_rect(btn, RADIUS_CARD, palette.secondary);
     }
+    flush_mesh(scene, tess);
     let fg = if hovered {
         palette.foreground
     } else {
@@ -319,6 +324,7 @@ fn draw_point_readout(
     let ch_w = te.measure_text("0", num_s).max(10.0);
     let slots = readout_slots(range);
     let cy = head.y + 15.0;
+    let baseline = cy + 6.5;
 
     let parts = y_opt.map(number_parts);
     let exact = parts.as_ref().is_none_or(|p| match p {
@@ -376,26 +382,26 @@ fn draw_point_readout(
 
     let mut rx = head.right();
 
-    // Draw Y.
+    // Draw Y on shared alphabetic baseline so STIX Two Text and Roboto Mono align.
     match &parts {
         None => {
             scene.push_text(TextCmd::new(
                 "–",
-                [rx, cy],
+                [rx, baseline],
                 num_s,
                 base_color,
                 TextAlign::Right,
-                TextBaseline::Middle,
+                TextBaseline::Alphabetic,
             ));
         }
         Some(NumberParts::Fixed { text, .. }) => {
             scene.push_text(TextCmd::new(
                 text.clone(),
-                [rx, cy],
+                [rx, baseline],
                 num_s,
                 base_color,
                 TextAlign::Right,
-                TextBaseline::Middle,
+                TextBaseline::Alphabetic,
             ));
         }
         Some(NumberParts::Sci {
@@ -404,19 +410,19 @@ fn draw_point_readout(
             let exp_w = te.measure_text(exponent, exp_s);
             scene.push_text(TextCmd::new(
                 exponent.clone(),
-                [rx, cy - 8.0],
+                [rx, baseline - 7.0],
                 exp_s,
                 base_color,
                 TextAlign::Right,
-                TextBaseline::Middle,
+                TextBaseline::Alphabetic,
             ));
             scene.push_text(TextCmd::new(
                 format!("{mantissa}×10"),
-                [rx - exp_w, cy],
+                [rx - exp_w, baseline],
                 num_s,
                 base_color,
                 TextAlign::Right,
-                TextBaseline::Middle,
+                TextBaseline::Alphabetic,
             ));
         }
     }
@@ -425,22 +431,22 @@ fn draw_point_readout(
     // Relation ` = ` or ` ≈ `.
     scene.push_text(TextCmd::new(
         rel,
-        [rx, cy],
+        [rx, baseline],
         math_s,
         base_color,
         TextAlign::Right,
-        TextBaseline::Middle,
+        TextBaseline::Alphabetic,
     ));
     rx -= rel_w;
 
     // Closing `)`.
     scene.push_text(TextCmd::new(
         ")",
-        [rx, cy],
+        [rx, baseline],
         math_s,
         base_color,
         TextAlign::Right,
-        TextBaseline::Middle,
+        TextBaseline::Alphabetic,
     ));
     rx -= close_w;
 
@@ -482,8 +488,10 @@ fn draw_point_readout(
                     &StrokeStyle::solid(palette.foreground, 1.5),
                 );
             }
+            flush_mesh(scene, tess);
         } else if state.hovered == Some(ControlId::PointPField) {
             tess.fill_round_rect(x_rect, RADIUS_CARD, palette.secondary);
+            flush_mesh(scene, tess);
         }
         state.layout.push_hit(
             x_rect,
@@ -496,31 +504,31 @@ fn draw_point_readout(
     let x_draw_x = if editable_x { x_rect.right() - 4.0 } else { rx };
     scene.push_text(TextCmd::new(
         x_text,
-        [x_draw_x, cy],
+        [x_draw_x, baseline],
         num_s,
         base_color,
         TextAlign::Right,
-        TextBaseline::Middle,
+        TextBaseline::Alphabetic,
     ));
     rx -= x_box_w;
 
     // Opening `f(`.
     scene.push_text(TextCmd::new(
         "(",
-        [rx, cy],
+        [rx, baseline],
         math_s,
         base_color,
         TextAlign::Right,
-        TextBaseline::Middle,
+        TextBaseline::Alphabetic,
     ));
     let paren_w = te.measure_text("(", math_s);
     scene.push_text(TextCmd::new(
         "f",
-        [rx - paren_w, cy],
+        [rx - paren_w, baseline],
         math_italic,
         base_color,
         TextAlign::Right,
-        TextBaseline::Middle,
+        TextBaseline::Alphabetic,
     ));
 
     total_w
@@ -625,6 +633,7 @@ fn draw_point_slider(
             );
             tx += 11.0;
         }
+        flush_mesh(scene, tess);
         scene.push_text(TextCmd::new(
             "x",
             [tx, ty],
@@ -651,5 +660,6 @@ fn draw_point_slider(
                 palette.background,
             );
         }
+        flush_mesh(scene, tess);
     }
 }

@@ -2,30 +2,46 @@
 
 use mv_math::{
     CameraPhysics, TransformParam, compute_visible_range, format_number, nudged,
-    parse_nonzero_number, parse_number, quantize, scrubbed, wheel_dx,
+    parse_nonzero_number, parse_number, quantize, scrub_mode, scrubbed, wheel_dx,
 };
 
 use crate::points::{SLIDER_MIN_WIDTH, SLIDER_PAD};
 use crate::types::{ControlId, TextEditState, TextFieldId, param_index};
 use crate::{AppState, CursorKind, Key, Modifiers};
 
-pub(crate) fn on_wheel(state: &mut AppState, x: f32, y: f32, dy: f32, line_mode: bool) {
+pub(crate) fn on_wheel(
+    state: &mut AppState,
+    x: f32,
+    y: f32,
+    dy: f32,
+    line_mode: bool,
+    modifiers: Modifiers,
+) {
     if state.is_welcome || state.about_open {
         return;
     }
+    let delta = if line_mode {
+        f64::from(dy) * 16.0
+    } else {
+        f64::from(dy)
+    };
     let hit = state
         .layout
         .hit_test_active(x, y, state.about_open, state.settings_open);
     if let Some(region) = hit {
         match region.id {
             ControlId::ScrubValue(param) | ControlId::TransformTag(param) => {
+                // Block wheel scrubbing while this field is actively inline-editing.
+                if state
+                    .text_edit
+                    .as_ref()
+                    .is_some_and(|e| e.field == TextFieldId::Scrub(param))
+                {
+                    return;
+                }
                 let dx = wheel_dx(f64::from(dy), line_mode);
-                let next = scrubbed(
-                    state.transform.get(param),
-                    dx,
-                    param.is_scale(),
-                    mv_math::ScrubMode::Coarse,
-                );
+                let mode = scrub_mode(modifiers.ctrl, modifiers.meta);
+                let next = scrubbed(state.transform.get(param), dx, param.is_scale(), mode);
                 state.set_param(param, next, false);
                 return;
             }
@@ -36,11 +52,6 @@ pub(crate) fn on_wheel(state: &mut AppState, x: f32, y: f32, dy: f32, line_mode:
                     f64::from(pr.w),
                     f64::from(pr.h),
                 );
-                let delta = if line_mode {
-                    f64::from(dy) * 16.0
-                } else {
-                    f64::from(dy)
-                };
                 state.camera.wheel_zoom(delta, anchor);
                 state.mark_hash_dirty(false);
                 return;
@@ -56,7 +67,7 @@ pub(crate) fn on_wheel(state: &mut AppState, x: f32, y: f32, dy: f32, line_mode:
             f64::from(pr.w),
             f64::from(pr.h),
         );
-        state.camera.wheel_zoom(f64::from(dy), anchor);
+        state.camera.wheel_zoom(delta, anchor);
         state.mark_hash_dirty(false);
     }
 }
@@ -152,7 +163,8 @@ pub(crate) fn on_key_down(state: &mut AppState, key: Key, modifiers: Modifiers) 
                                 }
                             })
                             .unwrap_or_else(|| state.transform.get(param));
-                        let next = nudged(base, param.is_scale(), dir * 0.1);
+                        let step = if modifiers.shift { 0.01 } else { 0.1 };
+                        let next = nudged(base, param.is_scale(), dir * step);
                         state.set_param(param, next, false);
                         if let Some(ref mut edit) = state.text_edit {
                             edit.set_draft(format_number(next));
@@ -178,7 +190,8 @@ pub(crate) fn on_key_down(state: &mut AppState, key: Key, modifiers: Modifiers) 
                         if let Some(r) =
                             compute_visible_range(grid.width, grid.height, cam.center, cam.scale)
                         {
-                            state.set_p(quantize(r.min_x), false);
+                            let (lo, _) = slider_bounds(r.min_x, r.max_x);
+                            state.set_p(lo, false);
                         }
                     }
                 }
@@ -188,7 +201,8 @@ pub(crate) fn on_key_down(state: &mut AppState, key: Key, modifiers: Modifiers) 
                         if let Some(r) =
                             compute_visible_range(grid.width, grid.height, cam.center, cam.scale)
                         {
-                            state.set_p(quantize(r.max_x), false);
+                            let (_, hi) = slider_bounds(r.min_x, r.max_x);
+                            state.set_p(hi, false);
                         }
                     }
                 }
@@ -279,6 +293,13 @@ pub(crate) fn commit_or_revert_text_edit(state: &mut AppState, revert: bool) -> 
     true
 }
 
+/// Computes in-view quantized slider bounds matching `PointSlider.tsx:58-59`.
+pub(crate) fn slider_bounds(min_x: f64, max_x: f64) -> (f64, f64) {
+    let lo = quantize(((min_x - 1e-9) / 0.01).ceil() * 0.01);
+    let hi = quantize(((max_x + 1e-9) / 0.01).floor() * 0.01);
+    (lo.min(hi), lo.max(hi))
+}
+
 pub(crate) fn update_slider_from_x(state: &mut AppState, x: f32) {
     let (Some(rect), Some(grid)) = (state.layout.slider_rect, state.layout.grid.as_ref()) else {
         return;
@@ -296,9 +317,8 @@ pub(crate) fn update_slider_from_x(state: &mut AppState, x: f32) {
     }
     let t = f64::from(((x - rect.x - SLIDER_PAD) / (rect.w - SLIDER_MIN_WIDTH)).clamp(0.0, 1.0));
     let raw = range.min_x + t * span;
-    let lo = quantize((range.min_x - 1e-9).div_euclid(0.01).ceil() * 0.01);
-    let hi = quantize((range.max_x + 1e-9).div_euclid(0.01).floor() * 0.01);
-    let next = quantize(raw.clamp(lo.min(hi), lo.max(hi)));
+    let (lo, hi) = slider_bounds(range.min_x, range.max_x);
+    let next = quantize(raw.clamp(lo, hi));
     state.set_p(next, false);
 }
 
