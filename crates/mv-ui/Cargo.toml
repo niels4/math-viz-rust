@@ -1,0 +1,17 @@
+[package]
+name = "mv-ui"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mv-draw.workspace = true
+mv-math.workspace = true
+mv-text.workspace = true
+mv-theme.workspace = true
+taffy.workspace = true
+
+[lints]
+workspace = true

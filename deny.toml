@@ -1,0 +1,31 @@
+[graph]
+all-features = false
+
+[advisories]
+ignore = []
+
+[licenses]
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Zlib",
+    "Unicode-3.0",
+]
+confidence-threshold = 0.8
+
+[bans]
+multiple-versions = "allow"
+wildcards = "deny"
+allow-wildcard-paths = true
+deny = [
+    { crate = "wasm-bindgen", reason = "Incompatible with wasm32-unknown-emscripten + SDL3; use web/bridge.js." },
+    { crate = "web-sys", reason = "Incompatible with wasm32-unknown-emscripten + SDL3; use web/bridge.js." },
+    { crate = "js-sys", reason = "Incompatible with wasm32-unknown-emscripten + SDL3; use web/bridge.js." },
+    { crate = "wgpu", reason = "Broken on wasm32-unknown-emscripten (wgpu#10274); use SDL_Renderer." },
+    { crate = "tokio", reason = "Single-threaded SDL3 callback loop; do not introduce an async runtime." },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

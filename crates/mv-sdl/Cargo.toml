@@ -1,0 +1,64 @@
+[package]
+name = "mv-sdl"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mv-draw.workspace = true
+mv-math.workspace = true
+mv-text.workspace = true
+mv-theme.workspace = true
+mv-ui.workspace = true
+png.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+sdl3-sys = { version = "0.7.4", default-features = false, features = ["build-from-source", "link-static", "no-default-subsystems", "sdl-render", "sdl-gpu"] }
+
+[target.'cfg(target_os = "emscripten")'.dependencies]
+sdl3-sys = { version = "0.7.4", default-features = false, features = ["build-from-source", "link-static", "no-default-subsystems", "sdl-render"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+sdl3-sys = { version = "0.7.4", default-features = false, features = ["build-from-source", "link-static", "no-default-subsystems", "sdl-render"] }
+
+[target.'cfg(target_os = "windows")'.dependencies]
+sdl3-sys = { version = "0.7.4", default-features = false, features = ["build-from-source", "link-static", "no-default-subsystems", "sdl-render"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+sdl3-sys = { version = "0.7.4", default-features = false, features = ["no-link"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+sdl3-sys = { version = "0.7.4", default-features = false, features = ["no-link"] }
+
+[lints.rust]
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+unfulfilled_lint_expectations = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+string_slice = "deny"
+get_unwrap = "deny"
+unwrap_in_result = "deny"
+panic_in_result_fn = "deny"
+let_underscore_must_use = "deny"
+unused_result_ok = "deny"
+map_err_ignore = "deny"
+match_wild_err_arm = "deny"
+lossy_float_literal = "deny"
+cast_sign_loss = "warn"
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+float_cmp = "warn"

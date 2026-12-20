@@ -1,0 +1,14 @@
+/target/
+/target-*/
+/.local/
+/build/
+/build-*/
+/vendor/
+/android/local.properties
+/android/.gradle/
+/android/app/build/
+/android/app/src/main/jniLibs/
+/xcode/*.xcodeproj/
+/web/dist/
+.DS_Store
+*.log
