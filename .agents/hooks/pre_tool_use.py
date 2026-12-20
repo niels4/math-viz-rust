@@ -44,5 +44,5 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except BaseException as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001
         deny(f"pre_tool_use hook error (fail-closed): {exc}")
