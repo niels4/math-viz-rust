@@ -28,8 +28,15 @@ const MOUSE_POINTER_ID: u64 = 1;
 const TOUCH_ID_BASE: u64 = 1_000;
 
 /// Translates an `SDL_Event` into an [`InputEvent`], or `None` if unhandled.
+///
+/// `win_to_logical` converts SDL window coordinates (mouse/wheel) into logical CSS pixels.
 #[must_use]
-pub fn translate_event(event: &SDL_Event, viewport: Viewport) -> Option<InputEvent> {
+pub fn translate_event(
+    event: &SDL_Event,
+    viewport: Viewport,
+    win_to_logical: (f32, f32),
+) -> Option<InputEvent> {
+    let (sx, sy) = win_to_logical;
     // SAFETY: `event.r#type` is the common leading discriminant field across all `SDL_Event` union variants.
     let event_type = SDL_EventType(unsafe { event.r#type });
 
@@ -39,8 +46,8 @@ pub fn translate_event(event: &SDL_Event, viewport: Viewport) -> Option<InputEve
             let b = unsafe { event.button };
             Some(InputEvent::PointerDown {
                 id: MOUSE_POINTER_ID,
-                x: b.x,
-                y: b.y,
+                x: b.x * sx,
+                y: b.y * sy,
                 kind: PointerKind::Mouse,
                 button: map_button(b.button),
                 modifiers: current_modifiers(),
@@ -52,8 +59,8 @@ pub fn translate_event(event: &SDL_Event, viewport: Viewport) -> Option<InputEve
             let b = unsafe { event.button };
             Some(InputEvent::PointerUp {
                 id: MOUSE_POINTER_ID,
-                x: b.x,
-                y: b.y,
+                x: b.x * sx,
+                y: b.y * sy,
                 kind: PointerKind::Mouse,
                 button: map_button(b.button),
                 modifiers: current_modifiers(),
@@ -65,8 +72,8 @@ pub fn translate_event(event: &SDL_Event, viewport: Viewport) -> Option<InputEve
             let m = unsafe { event.motion };
             Some(InputEvent::PointerMove {
                 id: MOUSE_POINTER_ID,
-                x: m.x,
-                y: m.y,
+                x: m.x * sx,
+                y: m.y * sy,
                 kind: PointerKind::Mouse,
                 modifiers: current_modifiers(),
                 time_ms: ns_to_ms(m.timestamp),
@@ -83,8 +90,8 @@ pub fn translate_event(event: &SDL_Event, viewport: Viewport) -> Option<InputEve
             };
             // SDL wheel positive Y is away from user; CSS positive dy is downward (zoom out).
             Some(InputEvent::Wheel {
-                x: w.mouse_x,
-                y: w.mouse_y,
+                x: w.mouse_x * sx,
+                y: w.mouse_y * sy,
                 dx: w.x * sign,
                 dy: -w.y * sign,
                 line_mode: true,

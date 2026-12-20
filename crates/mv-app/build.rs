@@ -14,8 +14,10 @@ fn main() {
         );
         println!("cargo::rustc-link-arg-bins=-fwasm-exceptions");
         println!("cargo::rustc-link-arg-bins=-sALLOW_MEMORY_GROWTH=1");
+        println!("cargo::rustc-link-arg-bins=-sMIN_WEBGL_VERSION=2");
+        println!("cargo::rustc-link-arg-bins=-sMAX_WEBGL_VERSION=2");
         println!(
-            "cargo::rustc-link-arg-bins=-sEXPORTED_FUNCTIONS=_main,_mv_on_hash_change,_mv_on_color_scheme,_mv_on_reduced_motion"
+            "cargo::rustc-link-arg-bins=-sEXPORTED_FUNCTIONS=_main,_malloc,_free,_mv_on_hash_change,_mv_on_color_scheme,_mv_on_reduced_motion"
         );
         println!(
             "cargo::rustc-link-arg-bins=-sEXPORTED_RUNTIME_METHODS=UTF8ToString,stringToUTF8,lengthBytesUTF8"

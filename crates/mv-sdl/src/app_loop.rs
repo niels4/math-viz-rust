@@ -8,7 +8,6 @@ use mv_draw::SceneList;
 use mv_text::TextEngine;
 use mv_ui::{AppState, Viewport};
 use sdl3_sys::events::{SDL_EVENT_QUIT, SDL_Event, SDL_EventType};
-use sdl3_sys::hints::SDL_HINT_TOUCH_MOUSE_EVENTS;
 use sdl3_sys::init::{SDL_APP_CONTINUE, SDL_APP_FAILURE, SDL_APP_SUCCESS, SDL_AppResult};
 use sdl3_sys::main::SDL_EnterAppMainCallbacks;
 
@@ -87,7 +86,9 @@ fn init_inner(appstate: *mut *mut c_void) -> SDL_AppResult {
         .unwrap_or_default();
 
     // Prevent SDL from synthesizing duplicate mouse events from touch fingers.
-    let _ = set_hint(SDL_HINT_TOUCH_MOUSE_EVENTS, c"0");
+    if !set_hint(c"SDL_TOUCH_MOUSE_EVENTS", c"0") {
+        eprintln!("math-viz-rust: failed to set SDL_TOUCH_MOUSE_EVENTS=0");
+    }
 
     let w = i32::try_from(args.width.clamp(1, 8192)).unwrap_or(1280);
     let h = i32::try_from(args.height.clamp(1, 8192)).unwrap_or(800);
@@ -194,7 +195,8 @@ fn event_inner(appstate: *mut c_void, event: *mut SDL_Event) -> SDL_AppResult {
     // SAFETY: `appstate` was allocated via `Box::into_raw` in `app_init` and is accessed exclusively on the main thread.
     let state = unsafe { &mut *appstate.cast::<AppLoopState>() };
     let viewport = current_viewport(&state.window);
-    if let Some(input) = translate_event(ev, viewport) {
+    let win_to_logical = state.window.window_to_logical_scale(viewport.dpr);
+    if let Some(input) = translate_event(ev, viewport, win_to_logical) {
         state.app.handle_event(input, viewport, &mut state.text);
         sync_platform_effects(state);
     }
@@ -224,7 +226,9 @@ fn sync_platform_effects(state: &mut AppLoopState) {
                 state.window.start_text_input();
                 state.text_input_active = true;
             }
-            state.window.set_text_input_area(rect);
+            let dpr = state.window.display_scale();
+            let win_to_logical = state.window.window_to_logical_scale(dpr);
+            state.window.set_text_input_area(rect, win_to_logical);
         }
         None => {
             if state.text_input_active {

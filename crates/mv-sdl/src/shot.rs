@@ -8,7 +8,6 @@ use mv_draw::SceneList;
 use mv_text::TextEngine;
 use mv_theme::Color;
 use mv_ui::{AppState, Viewport};
-use sdl3_sys::hints::SDL_HINT_VIDEO_DRIVER;
 
 use crate::cli::CliArgs;
 use crate::raii::{SdlContext, SdlRenderer, SdlWindow, set_hint, system_theme};
@@ -51,7 +50,9 @@ impl HeadlessTarget {
             }
         }
 
-        let _ = set_hint(SDL_HINT_VIDEO_DRIVER, c"dummy");
+        if !set_hint(c"SDL_VIDEO_DRIVER", c"dummy") {
+            eprintln!("math-viz-rust: failed to set SDL_VIDEO_DRIVER=dummy");
+        }
         let ctx = SdlContext::init_video()?;
         let w = i32::try_from(width.clamp(1, 8192)).map_err(|e| format!("width overflow: {e}"))?;
         let h =

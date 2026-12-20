@@ -1,4 +1,11 @@
 mergeInto(LibraryManager.library, {
+  mv_js_init_bridge__deps: [
+    "malloc",
+    "free",
+    "$UTF8ToString",
+    "$stringToUTF8",
+    "$lengthBytesUTF8",
+  ],
   mv_js_init_bridge: function () {
     if (globalThis.__mvBridgeInitialized) {
       return;
@@ -13,9 +20,12 @@ mergeInto(LibraryManager.library, {
       var len = lengthBytesUTF8(hash) + 1;
       var ptr = _malloc(len);
       if (ptr) {
-        stringToUTF8(hash, ptr, len);
-        _mv_on_hash_change(ptr);
-        _free(ptr);
+        try {
+          stringToUTF8(hash, ptr, len);
+          _mv_on_hash_change(ptr);
+        } finally {
+          _free(ptr);
+        }
       }
     }
 
@@ -53,11 +63,11 @@ mergeInto(LibraryManager.library, {
       if (canvas) {
         var gl = canvas.getContext("webgl2");
         if (gl && "drawingBufferColorSpace" in gl) {
-          gl.drawingBufferColorSpace = "display-p3";
+          gl.drawingBufferColorSpace = "srgb";
         }
       }
     } catch (_err) {
-      // Fallback silently to default sRGB drawing buffer when Display-P3 is unavailable.
+      // Fallback silently to default sRGB drawing buffer.
     }
   },
 

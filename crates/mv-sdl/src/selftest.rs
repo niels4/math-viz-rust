@@ -88,9 +88,15 @@ pub fn run_selftest() -> Result<(), String> {
         if w == 0 || h == 0 || rgba.is_empty() {
             return Err(format!("selftest '{label}' returned empty framebuffer"));
         }
-        if !has_opaque_pixel(&rgba) {
+        if !all_pixels_opaque(&rgba) {
             return Err(format!(
-                "selftest '{label}' produced fully transparent output"
+                "selftest '{label}' produced non-opaque pixels (alpha < 255)"
+            ));
+        }
+        if !scene.commands.is_empty() && !has_color_variation(&rgba) {
+            return Err(format!(
+                "selftest '{label}' produced uniform image despite {} commands",
+                scene.commands.len()
             ));
         }
         eprintln!("  ok {label}: {w}x{h} ({} cmds)", scene.commands.len());
@@ -107,6 +113,9 @@ pub fn run_selftest() -> Result<(), String> {
     )?;
     if sw != 640 || sh != 400 {
         return Err(format!("synthetic selftest unexpected size {sw}x{sh}"));
+    }
+    if !all_pixels_opaque(&srgba) {
+        return Err("synthetic selftest produced non-opaque pixels (alpha < 255)".to_owned());
     }
     if !has_color_variation(&srgba) {
         return Err("synthetic selftest produced uniform image (commands did not draw)".to_owned());
@@ -159,11 +168,9 @@ fn build_synthetic_scene() -> SceneList {
     scene
 }
 
-fn has_opaque_pixel(rgba: &[u8]) -> bool {
-    rgba.as_chunks::<4>()
-        .0
-        .iter()
-        .any(|px| matches!(px, [_, _, _, 1..=255]))
+fn all_pixels_opaque(rgba: &[u8]) -> bool {
+    let (pixels, rem) = rgba.as_chunks::<4>();
+    !pixels.is_empty() && rem.is_empty() && pixels.iter().all(|px| px[3] == 255)
 }
 
 fn has_color_variation(rgba: &[u8]) -> bool {
