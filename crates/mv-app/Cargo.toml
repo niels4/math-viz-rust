@@ -17,5 +17,33 @@ path = "src/main.rs"
 [dependencies]
 mv-sdl.workspace = true
 
-[lints]
-workspace = true
+[lints.rust]
+unsafe_code = "allow"
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+unfulfilled_lint_expectations = "deny"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+indexing_slicing = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+string_slice = "deny"
+get_unwrap = "deny"
+unwrap_in_result = "deny"
+panic_in_result_fn = "deny"
+let_underscore_must_use = "deny"
+unused_result_ok = "deny"
+map_err_ignore = "deny"
+match_wild_err_arm = "deny"
+lossy_float_literal = "deny"
+cast_sign_loss = "warn"
+cast_possible_truncation = "warn"
+cast_possible_wrap = "warn"
+float_cmp = "warn"
