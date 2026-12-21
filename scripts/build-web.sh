@@ -26,11 +26,14 @@ cd "$REPO"
 cargo build --release --target wasm32-unknown-emscripten --bin math-viz-rust
 
 REL_DIR="$CARGO_TARGET_DIR/wasm32-unknown-emscripten/release"
-DIST_DIR="$REPO/web/dist"
+DIST_DIR="$REPO/docs"
 rm -rf "$DIST_DIR"
 mkdir -p "$DIST_DIR"
 
 cp "$REPO/web/index.html" "$DIST_DIR/index.html"
+cp "$REPO/web/favicon.svg" "$DIST_DIR/favicon.svg"
+cp "$REPO/web/apple-touch-icon.png" "$DIST_DIR/apple-touch-icon.png"
+: > "$DIST_DIR/.nojekyll"
 cp "$REL_DIR/math-viz-rust.js" "$DIST_DIR/math-viz-rust.js"
 if [ -f "$REL_DIR/math_viz_rust.wasm" ]; then
   cp "$REL_DIR/math_viz_rust.wasm" "$DIST_DIR/math_viz_rust.wasm"
